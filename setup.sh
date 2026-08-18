@@ -5,6 +5,7 @@ set -Eeuo pipefail
 WHIPTAIL="/usr/bin/whiptail"
 PYTHON="/opt/cellar-pi/venv/bin/python"
 CONFIG_TOOL="/opt/cellar-pi/cellar_config.py"
+DISPLAY_REQUIREMENTS="/opt/cellar-pi/requirements-display.txt"
 SETUP_BACKUP=$(/usr/bin/mktemp)
 SETUP_ERROR=$(/usr/bin/mktemp)
 
@@ -77,6 +78,21 @@ temperature_unit=$("$WHIPTAIL" \
     "fahrenheit" "Fahrenheit (°F)" \
     "celsius" "Celsius (°C)" \
     3>&1 1>&2 2>&3) || exit 0
+
+current_display=$(get_value display enabled false)
+display_prompt_args=()
+if [[ "$current_display" != "true" ]]; then
+    display_prompt_args+=(--defaultno)
+fi
+if "$WHIPTAIL" "${display_prompt_args[@]}" \
+    --title "Waveshare Display (Beta)" \
+    --yesno "Enable the optional 2.13-inch 250x122 Waveshare e-paper display?\n\nThe logger keeps running if the display is absent or fails." \
+    13 72
+then
+    display_enabled="true"
+else
+    display_enabled="false"
+fi
 
 current_time=$(get_value discord report_time 19:00)
 report_time=$("$WHIPTAIL" \
@@ -161,6 +177,7 @@ fi
 summary="Sensor: $sensor"
 summary+="\nI2C address: $i2c_address"
 summary+="\nTemperature unit: $temperature_unit"
+summary+="\nWaveshare display: $display_enabled"
 summary+="\nReports: $report_enabled every $report_frequency hours"
 summary+="\nGraph range: $report_frequency hours"
 summary+="\nFirst report time: $report_time"
@@ -185,6 +202,11 @@ if [[ "$report_enabled" == "true" ]]; then
 else
     arguments+=(--no-report-enabled)
 fi
+if [[ "$display_enabled" == "true" ]]; then
+    arguments+=(--display-enabled)
+else
+    arguments+=(--no-display-enabled)
+fi
 
 if ! "$PYTHON" "$CONFIG_TOOL" "${arguments[@]}" >"$SETUP_BACKUP" \
     2>"$SETUP_ERROR"
@@ -196,7 +218,18 @@ fi
 
 "$PYTHON" "$CONFIG_TOOL" validate >/dev/null
 
+if [[ "${CELLAR_SETUP_DEFER_DISPLAY_SERVICE:-0}" == "1" ]]; then
+    :
+elif [[ "$display_enabled" == "true" ]] && \
+   [[ -f /etc/systemd/system/cellar-display.service ]]; then
+    "$PYTHON" -m pip install --requirement "$DISPLAY_REQUIREMENTS"
+    /usr/bin/systemctl enable cellar-display.service >/dev/null
+    /usr/bin/systemctl restart cellar-display.service
+elif [[ -f /etc/systemd/system/cellar-display.service ]]; then
+    /usr/bin/systemctl disable --now cellar-display.service >/dev/null 2>&1 || true
+fi
+
 "$WHIPTAIL" \
     --title "Setup Complete" \
-    --msgbox "Configuration saved and validated.\n\nSensor: $sensor\nTemperature unit: $temperature_unit\nReports: $report_enabled every $report_frequency hours\nGraph range: $report_frequency hours\nFirst report time: $report_time" \
+    --msgbox "Configuration saved and validated.\n\nSensor: $sensor\nTemperature unit: $temperature_unit\nWaveshare display: $display_enabled\nReports: $report_enabled every $report_frequency hours\nGraph range: $report_frequency hours\nFirst report time: $report_time" \
     16 72 || true

@@ -4,6 +4,7 @@ set -Eeuo pipefail
 
 PROJECT_NAME="Cellar-pi"
 REPO_URL="https://github.com/know4you/Cellar-pi.git"
+REPO_REF="${CELLAR_REPO_REF:-agent/waveshare-2in13-beta}"
 INSTALL_DIR="/opt/cellar-pi"
 CONFIG_DIR="/etc/cellar-pi"
 DATA_DIR="/var/lib/cellar-pi"
@@ -85,6 +86,7 @@ echo "[2/12] Installing operating-system packages..."
     python3-pandas \
     python3-requests \
     python3-smbus \
+    python3-pil \
     i2c-tools \
     raspi-config
 
@@ -103,7 +105,8 @@ if [[ -n "${CELLAR_SOURCE_DIR:-}" ]]; then
 else
     TEMP_DIR=$(/usr/bin/mktemp -d)
     SOURCE_DIR="$TEMP_DIR/repository"
-    /usr/bin/git clone --depth 1 "$REPO_URL" "$SOURCE_DIR"
+    /usr/bin/git clone --depth 1 --branch "$REPO_REF" \
+        "$REPO_URL" "$SOURCE_DIR"
 fi
 
 for text_file in \
@@ -112,11 +115,14 @@ for text_file in \
     cellarctl \
     cellar-update \
     cellar_logger.py \
+    cellar_display.py \
     cellar_config.py \
     cellar_core.py \
     cellar_ui.py \
     daily_report.py \
-    requirements.txt
+    requirements.txt \
+    requirements-display.txt \
+    VERSION
 do
     /usr/bin/sed -i 's/\r$//' "$SOURCE_DIR/$text_file"
 done
@@ -124,6 +130,7 @@ done
 required_files=(
     install.sh
     cellar_logger.py
+    cellar_display.py
     cellar_config.py
     cellar_core.py
     cellar_ui.py
@@ -132,6 +139,8 @@ required_files=(
     cellar-update
     setup.sh
     requirements.txt
+    requirements-display.txt
+    VERSION
 )
 for required_file in "${required_files[@]}"; do
     [[ -s "$SOURCE_DIR/$required_file" ]] ||
@@ -144,6 +153,7 @@ done
     "$SOURCE_DIR/cellar-update"
 /usr/bin/python3 -m py_compile \
     "$SOURCE_DIR/cellar_logger.py" \
+    "$SOURCE_DIR/cellar_display.py" \
     "$SOURCE_DIR/cellar_config.py" \
     "$SOURCE_DIR/cellar_core.py" \
     "$SOURCE_DIR/cellar_ui.py" \
@@ -183,6 +193,8 @@ fi
 echo "[6/12] Installing project files..."
 /usr/bin/install -m 755 "$SOURCE_DIR/cellar_logger.py" \
     "$INSTALL_DIR/cellar_logger.py"
+/usr/bin/install -m 755 "$SOURCE_DIR/cellar_display.py" \
+    "$INSTALL_DIR/cellar_display.py"
 /usr/bin/install -m 755 "$SOURCE_DIR/cellar_config.py" \
     "$INSTALL_DIR/cellar_config.py"
 /usr/bin/install -m 755 "$SOURCE_DIR/cellar_core.py" \
@@ -201,6 +213,9 @@ if [[ "${CELLAR_DEFER_UPDATER_INSTALL:-0}" != "1" ]]; then
 fi
 /usr/bin/install -m 644 "$SOURCE_DIR/requirements.txt" \
     "$INSTALL_DIR/requirements.txt"
+/usr/bin/install -m 644 "$SOURCE_DIR/requirements-display.txt" \
+    "$INSTALL_DIR/requirements-display.txt"
+/usr/bin/install -m 644 "$SOURCE_DIR/VERSION" "$INSTALL_DIR/VERSION"
 /usr/bin/ln -sfn /usr/local/bin/cellarctl /uc
 
 echo "[7/12] Creating Python environment..."
@@ -225,6 +240,24 @@ ExecStart=$VENV_DIR/bin/python $INSTALL_DIR/cellar_logger.py
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+/usr/bin/tee /etc/systemd/system/cellar-display.service >/dev/null <<EOF
+[Unit]
+Description=Cellar-pi optional Waveshare e-paper display
+After=cellar-logger.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=$INSTALL_DIR
+ExecStart=$VENV_DIR/bin/python $INSTALL_DIR/cellar_display.py
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=10
 
 [Install]
 WantedBy=multi-user.target
@@ -268,6 +301,7 @@ $INSTALL_USER ALL=(root) NOPASSWD: $VENV_DIR/bin/python $INSTALL_DIR/cellar_conf
 $INSTALL_USER ALL=(root) NOPASSWD: $VENV_DIR/bin/python $INSTALL_DIR/cellar_config.py set-report-frequency *
 $INSTALL_USER ALL=(root) NOPASSWD: $VENV_DIR/bin/python $INSTALL_DIR/cellar_config.py set-report-enabled *
 $INSTALL_USER ALL=(root) NOPASSWD: $VENV_DIR/bin/python $INSTALL_DIR/cellar_config.py set-temperature-unit *
+$INSTALL_USER ALL=(root) NOPASSWD: $VENV_DIR/bin/python $INSTALL_DIR/cellar_config.py set-display-enabled *
 $INSTALL_USER ALL=(root) NOPASSWD: $VENV_DIR/bin/python $INSTALL_DIR/cellar_config.py show-sanitized
 $INSTALL_USER ALL=(root) NOPASSWD: $VENV_DIR/bin/python $INSTALL_DIR/cellar_config.py backup
 $INSTALL_USER ALL=(root) NOPASSWD: $VENV_DIR/bin/python $INSTALL_DIR/cellar_config.py restore *
@@ -296,15 +330,31 @@ if [[ "$MODE" == "--upgrade" && -s "$CONFIG_DIR/config.ini" ]]; then
     echo "Migrating the existing configuration to the SHT-family V1 schema."
     "$VENV_DIR/bin/python" "$INSTALL_DIR/cellar_config.py" migrate >/dev/null
 else
-    "$INSTALL_DIR/setup.sh"
+    CELLAR_SETUP_DEFER_DISPLAY_SERVICE=1 "$INSTALL_DIR/setup.sh"
 fi
 "$VENV_DIR/bin/python" "$INSTALL_DIR/cellar_config.py" validate >/dev/null
+if "$VENV_DIR/bin/python" "$INSTALL_DIR/cellar_config.py" \
+    get display enabled --fallback false | /usr/bin/grep -qx true
+then
+    "$VENV_DIR/bin/python" -m pip install \
+        --requirement "$INSTALL_DIR/requirements-display.txt"
+fi
 
 echo "[11/12] Enabling services..."
 /usr/bin/systemctl daemon-reload
 /usr/bin/systemctl enable cellar-logger.service cellar-report.timer
 /usr/bin/systemctl restart cellar-logger.service
 /usr/bin/systemctl restart cellar-report.timer
+if "$VENV_DIR/bin/python" "$INSTALL_DIR/cellar_config.py" \
+    get display enabled --fallback false | /usr/bin/grep -qx true
+then
+    /usr/bin/systemctl enable cellar-display.service
+    /usr/bin/systemctl restart cellar-display.service
+    DISPLAY_RESULT="enabled"
+else
+    /usr/bin/systemctl disable --now cellar-display.service >/dev/null 2>&1 || true
+    DISPLAY_RESULT="disabled"
+fi
 
 echo "[12/12] Verifying installation..."
 /usr/bin/test -x /uc
@@ -324,6 +374,7 @@ echo
 echo "User Control: /uc"
 echo "Logger: $LOGGER_RESULT"
 echo "Report timer: running"
+echo "Waveshare display: $DISPLAY_RESULT"
 echo "Sudo rules: validated for $INSTALL_USER"
 if [[ "$I2C_REBOOT_REQUIRED" == "true" ]]; then
     echo "I2C: enabled; reboot the Pi before testing the SHT sensor"

@@ -13,6 +13,7 @@ humidity, graphs, Discord reports, and a simple terminal interface.
 - Sends optional Discord reports every 12 or 24 hours
 - Matches each graph to the selected 12-hour or 24-hour report range
 - Keeps Discord failures isolated from the sensor logger
+- Provides an optional, failure-isolated 250×122 Waveshare e-paper display
 - Provides a full-screen, keyboard-first `/uc` User Control interface
 - Scans the I2C bus for connected SHT sensors from Troubleshooting
 - Safely changes sensor and notification settings
@@ -64,6 +65,33 @@ After installation:
 
 ```bash
 /uc
+```
+
+## Waveshare 2.13-inch display beta
+
+Version `1.1.0-dev` adds optional support for the monochrome Waveshare
+2.13-inch V4 display (`epd2in13_V4`, 250×122). It is disabled by default and
+runs as a separate service, so display or driver failures cannot stop CM Core
+or sensor logging.
+
+The borderless screen shows `Cellar-Pi`, temperature, humidity, optional CO2
+and PSI values when present, the last-read time, and `:)`/`:(` health. It
+refreshes about once per minute and immediately when health changes. This beta
+does not add temperature alarm logic.
+
+Preview the renderer without hardware:
+
+```bash
+python3 cellar_display.py --dry-run preview.png --co2 842 --pressure-hpa 1013.25
+```
+
+For this unreleased branch, clone and install the beta explicitly:
+
+```bash
+git clone --branch agent/waveshare-2in13-beta \
+  https://github.com/know4you/Cellar-pi.git
+cd Cellar-pi
+sudo bash install.sh
 ```
 
 ## Design rule

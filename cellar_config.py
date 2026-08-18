@@ -41,6 +41,11 @@ def default_config() -> configparser.ConfigParser:
         "report_time": "19:00",
         "report_frequency_hours": "24",
     }
+    config["display"] = {
+        "enabled": "false",
+        "driver": "epd2in13_V4",
+        "refresh_seconds": "60",
+    }
     return config
 
 
@@ -101,6 +106,13 @@ def validate(config: configparser.ConfigParser) -> None:
         raise ValueError("Discord webhook URL is not valid")
     if report_enabled and not webhook:
         raise ValueError("scheduled reporting requires a configured Discord webhook")
+
+    if config.get("display", "driver").strip() != "epd2in13_V4":
+        raise ValueError("display driver must be epd2in13_V4")
+    refresh_seconds = config.getint("display", "refresh_seconds")
+    if not 15 <= refresh_seconds <= 3600:
+        raise ValueError("display refresh_seconds must be between 15 and 3600")
+    config.getboolean("display", "enabled")
 
 
 def backup_config() -> Path | None:
@@ -169,6 +181,7 @@ def configure_all(args: argparse.Namespace) -> Path | None:
     config["discord"]["report_time"] = args.report_time
     config["discord"]["report_frequency_hours"] = str(args.report_frequency)
     config["discord"]["report_enabled"] = str(args.report_enabled).lower()
+    config["display"]["enabled"] = str(args.display_enabled).lower()
     if args.webhook != "__KEEP__":
         config["discord"]["webhook_url"] = args.webhook
     return save_config(config)
@@ -195,6 +208,8 @@ def mutate(args: argparse.Namespace) -> Path | None:
         config["discord"]["report_enabled"] = args.enabled
     elif args.command == "set-temperature-unit":
         config["general"]["temperature_unit"] = args.unit
+    elif args.command == "set-display-enabled":
+        config["display"]["enabled"] = args.enabled
     return save_config(config)
 
 
@@ -235,6 +250,9 @@ def build_parser() -> argparse.ArgumentParser:
     configure.add_argument(
         "--report-enabled", action=argparse.BooleanOptionalAction, default=False
     )
+    configure.add_argument(
+        "--display-enabled", action=argparse.BooleanOptionalAction, default=False
+    )
     configure.add_argument("--webhook", default="__KEEP__")
 
     sensor = subparsers.add_parser("set-sensor")
@@ -258,6 +276,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     unit = subparsers.add_parser("set-temperature-unit")
     unit.add_argument("unit", choices=sorted(VALID_UNITS))
+
+    display_enabled = subparsers.add_parser("set-display-enabled")
+    display_enabled.add_argument("enabled", choices=("true", "false"))
 
     restore = subparsers.add_parser("restore")
     restore.add_argument("path")

@@ -37,6 +37,21 @@ class ConfigTests(unittest.TestCase):
             config.getint("discord", "report_frequency_hours"),
             24,
         )
+        self.assertFalse(config.getboolean("display", "enabled"))
+        self.assertEqual(config["display"]["driver"], "epd2in13_V4")
+
+    def test_display_toggle_preserves_logger_configuration(self) -> None:
+        self.save_defaults()
+        cellar_config.mutate(
+            argparse.Namespace(
+                command="set-display-enabled",
+                enabled="true",
+            )
+        )
+        changed = cellar_config.load_config()
+        self.assertTrue(changed.getboolean("display", "enabled"))
+        self.assertEqual(changed["sensor"]["type"], "SHT31")
+        self.assertEqual(changed.getint("logging", "interval_seconds"), 60)
 
     def test_only_12_or_24_hour_report_frequencies_are_valid(self) -> None:
         for hours in (12, 24):

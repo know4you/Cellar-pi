@@ -96,6 +96,15 @@ The setup wizard will ask for:
 - Fahrenheit or Celsius
 - Report time and a 12-hour or 24-hour graph schedule
 - Optional Discord webhook
+- Optional Waveshare 2.13-inch e-paper display (disabled by default)
+
+The display beta targets the monochrome V4/HAT at 250×122. It runs separately
+from the logger; missing hardware or a display failure does not interrupt
+readings. To preview the layout without hardware, run:
+
+```bash
+python3 cellar_display.py --dry-run preview.png --co2 842 --pressure-hpa 1013.25
+```
 
 ## 7. Open User Control
 

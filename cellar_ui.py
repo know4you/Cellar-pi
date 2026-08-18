@@ -798,4 +798,3 @@ def main(screen) -> None:
 if __name__ == "__main__":
     os.environ.setdefault("ESCDELAY", "25")
     curses.wrapper(main)
-

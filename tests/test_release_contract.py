@@ -11,11 +11,14 @@ RUNTIME_FILES = [
     "cellarctl",
     "cellar-update",
     "cellar_logger.py",
+    "cellar_display.py",
     "cellar_config.py",
     "cellar_core.py",
     "cellar_ui.py",
     "daily_report.py",
     "requirements.txt",
+    "requirements-display.txt",
+    "VERSION",
 ]
 
 
@@ -84,6 +87,7 @@ class ReleaseContractTests(unittest.TestCase):
             "set-report-frequency *",
             "set-report-enabled *",
             "set-temperature-unit *",
+            "set-display-enabled *",
             "show-sanitized",
             "backup",
             "restore *",
@@ -111,6 +115,15 @@ class ReleaseContractTests(unittest.TestCase):
             "NOPASSWD: /usr/bin/systemctl",
             script,
         )
+
+    def test_display_is_an_independent_optional_service(self) -> None:
+        installer = (ROOT / "install.sh").read_text(encoding="utf-8")
+        display = (ROOT / "cellar_display.py").read_text(encoding="utf-8")
+        logger = (ROOT / "cellar_logger.py").read_text(encoding="utf-8")
+        self.assertIn("cellar-display.service", installer)
+        self.assertIn("enabled", display)
+        self.assertNotIn("import cellar_display", logger)
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.1.0-dev")
 
     def test_troubleshooting_has_a_read_only_sensor_scan(self) -> None:
         script = (ROOT / "cellar_ui.py").read_text(encoding="utf-8")

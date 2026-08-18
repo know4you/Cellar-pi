@@ -16,8 +16,9 @@ jobs:
         run: |
           if grep -rIl $'\r' \
             install.sh setup.sh cellarctl cellar-update \
-            cellar_logger.py cellar_config.py daily_report.py \
-            requirements.txt
+            cellar_logger.py cellar_display.py cellar_config.py \
+            cellar_core.py cellar_ui.py daily_report.py \
+            requirements.txt requirements-display.txt VERSION
           then
             echo "Runtime files must use LF line endings."
             exit 1
@@ -31,5 +32,6 @@ jobs:
       - name: Validate Python and run unit tests
         run: |
           python3 -m py_compile \
-            cellar_logger.py cellar_config.py daily_report.py
+            cellar_logger.py cellar_display.py cellar_config.py \
+            cellar_core.py cellar_ui.py daily_report.py
           python3 -m unittest discover -s tests -v

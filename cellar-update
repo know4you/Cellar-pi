@@ -3,10 +3,12 @@
 set -Eeuo pipefail
 
 REPO_URL="https://github.com/know4you/Cellar-pi.git"
+REPO_REF="${CELLAR_REPO_REF:-agent/waveshare-2in13-beta}"
 INSTALL_DIR="/opt/cellar-pi"
 TEMP_DIR=""
 BACKUP_DIR=""
 LOGGER_WAS_ACTIVE="false"
+DISPLAY_WAS_ACTIVE="false"
 TIMER_WAS_ACTIVE="false"
 
 
@@ -45,6 +47,8 @@ rollback() {
     restore_or_remove_file "cellar-update" "/usr/local/bin/cellar-update"
     restore_or_remove_file "cellar-logger.service" \
         "/etc/systemd/system/cellar-logger.service"
+    restore_or_remove_file "cellar-display.service" \
+        "/etc/systemd/system/cellar-display.service"
     restore_or_remove_file "cellar-report.service" \
         "/etc/systemd/system/cellar-report.service"
     restore_or_remove_file "cellar-report.timer" \
@@ -55,6 +59,9 @@ rollback() {
     /usr/bin/systemctl daemon-reload
     if [[ "$LOGGER_WAS_ACTIVE" == "true" ]]; then
         /usr/bin/systemctl restart cellar-logger.service || true
+    fi
+    if [[ "$DISPLAY_WAS_ACTIVE" == "true" ]]; then
+        /usr/bin/systemctl restart cellar-display.service || true
     fi
     if [[ "$TIMER_WAS_ACTIVE" == "true" ]]; then
         /usr/bin/systemctl restart cellar-report.timer || true
@@ -76,6 +83,9 @@ trap 'rollback $?' ERR
 if /usr/bin/systemctl is-active --quiet cellar-logger.service; then
     LOGGER_WAS_ACTIVE="true"
 fi
+if /usr/bin/systemctl is-active --quiet cellar-display.service; then
+    DISPLAY_WAS_ACTIVE="true"
+fi
 if /usr/bin/systemctl is-active --quiet cellar-report.timer; then
     TIMER_WAS_ACTIVE="true"
 fi
@@ -94,6 +104,9 @@ fi
 [[ ! -e /etc/systemd/system/cellar-logger.service ]] ||
     /usr/bin/cp -a /etc/systemd/system/cellar-logger.service \
         "$BACKUP_DIR/cellar-logger.service"
+[[ ! -e /etc/systemd/system/cellar-display.service ]] ||
+    /usr/bin/cp -a /etc/systemd/system/cellar-display.service \
+        "$BACKUP_DIR/cellar-display.service"
 [[ ! -e /etc/systemd/system/cellar-report.service ]] ||
     /usr/bin/cp -a /etc/systemd/system/cellar-report.service \
         "$BACKUP_DIR/cellar-report.service"
@@ -104,8 +117,9 @@ fi
     /usr/bin/cp -a /etc/sudoers.d/cellar-pi \
         "$BACKUP_DIR/cellar-pi-sudoers"
 
-echo "Downloading the latest Cellar-pi release..."
-/usr/bin/git clone --depth 1 "$REPO_URL" "$TEMP_DIR/repository"
+echo "Downloading the latest Cellar-pi beta..."
+/usr/bin/git clone --depth 1 --branch "$REPO_REF" \
+    "$REPO_URL" "$TEMP_DIR/repository"
 
 echo "Normalizing downloaded text files..."
 for text_file in \
@@ -114,11 +128,14 @@ for text_file in \
     cellarctl \
     cellar-update \
     cellar_logger.py \
+    cellar_display.py \
     cellar_config.py \
     cellar_core.py \
     cellar_ui.py \
     daily_report.py \
-    requirements.txt
+    requirements.txt \
+    requirements-display.txt \
+    VERSION
 do
     /usr/bin/sed -i 's/\r$//' "$TEMP_DIR/repository/$text_file"
 done
@@ -130,9 +147,12 @@ if /usr/bin/grep -rIl $'\r' \
     "$TEMP_DIR/repository/cellarctl" \
     "$TEMP_DIR/repository/cellar-update" \
     "$TEMP_DIR/repository/cellar_logger.py" \
+    "$TEMP_DIR/repository/cellar_display.py" \
     "$TEMP_DIR/repository/cellar_config.py" \
     "$TEMP_DIR/repository/daily_report.py" \
-    "$TEMP_DIR/repository/requirements.txt" >/dev/null
+    "$TEMP_DIR/repository/requirements.txt" \
+    "$TEMP_DIR/repository/requirements-display.txt" \
+    "$TEMP_DIR/repository/VERSION" >/dev/null
 then
     echo "A downloaded text file still contains carriage returns." >&2
     false
@@ -143,6 +163,7 @@ fi
 /usr/bin/bash -n "$TEMP_DIR/repository/cellar-update"
 /usr/bin/python3 -m py_compile \
     "$TEMP_DIR/repository/cellar_logger.py" \
+    "$TEMP_DIR/repository/cellar_display.py" \
     "$TEMP_DIR/repository/cellar_config.py" \
     "$TEMP_DIR/repository/cellar_core.py" \
     "$TEMP_DIR/repository/cellar_ui.py" \
