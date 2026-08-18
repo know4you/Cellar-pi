@@ -31,6 +31,7 @@ jobs:
 
       - name: Validate Python and run unit tests
         run: |
+          python3 -m pip install Pillow pandas matplotlib requests
           python3 -m py_compile \
             cellar_logger.py cellar_display.py cellar_config.py \
             cellar_core.py cellar_ui.py daily_report.py
