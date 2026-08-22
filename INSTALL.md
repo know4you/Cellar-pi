@@ -144,5 +144,4 @@ monitor slowly turned into this.
 
 I genuinely hope someone enjoys using it. I have tried my hardest to make it
 simple enough that nearly anyone can get it running.
-
 discord https://discord.gg/RMTXjx4Y4
